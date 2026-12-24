@@ -25,7 +25,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -->
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>Yishuvle – יישובל</title>
 <meta name="claude:search" content="A map guessing game in the style of Globle for localities in Israel, Guess a place and see by colour and distance how close you are. Names in English and Hebrew, daily and practice rounds, three difficulty levels.">
 <style>
@@ -61,12 +61,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .search input{flex:1;min-width:0;border:0;padding:8px;font-size:16px}
 .icon{flex:none;width:40px;padding:0;height:40px}
 .search .go{flex:none}
-#sug{position:absolute;left:0;right:0;top:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:4px 0 0;padding:0;list-style:none;max-height:45vh;overflow:auto;display:none;box-shadow:0 8px 24px #0004}
+#sug{position:absolute;left:0;right:0;top:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:4px 0 0;padding:0;list-style:none;max-height:min(calc(var(--gh,100vh)*.45),calc(var(--gh,100vh) - 140px));overflow:auto;display:none;box-shadow:0 8px 24px #0004}
 #sug li{padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
 #sug li.sel,#sug li:hover{background:var(--acc);color:#fff}
 #msg{align-self:center;border-radius:20px;padding:3px 12px;font-size:13px}
 #msg:empty{display:none}
-#win{border:2px solid var(--acc);border-radius:14px;padding:12px;position:relative;max-height:48vh;overflow:auto}
+#win{border:2px solid var(--acc);border-radius:14px;padding:12px;position:relative;max-height:calc(var(--gh,100vh)*.48);overflow:auto}
 #win h2{margin:0;font-size:21px;padding-inline-end:36px}
 #win .x{position:absolute;top:8px;inset-inline-end:8px;width:32px;height:32px;padding:0}
 .big{font-size:17px;font-weight:600}
@@ -75,13 +75,15 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:13px;display:none;white-space:nowrap}
 #sheet{bottom:8px;z-index:3;border-radius:14px}
 .head{display:flex;align-items:center;gap:6px;padding:6px}
-#toggle{flex:1;min-width:0;border:0;text-align:start;display:flex;gap:8px;align-items:center}
-#toggle b{flex:none}#last{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mute)}
-#list{list-style:none;margin:0;padding:0 12px 6px;max-height:42vh;overflow:auto;border-top:1px solid var(--line)}
+#toggle{flex:1;min-width:0;border:0;text-align:start;display:flex;flex-wrap:wrap;column-gap:8px;align-items:center;padding-block:4px}
+#toggle b{flex:none}#last{flex:0 0 100%;min-width:0;display:flex;gap:6px;color:var(--mute)}
+#last bdi{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.km{flex:none;white-space:nowrap}
+#list{list-style:none;margin:0;padding:0 12px 6px;max-height:calc(var(--gh,100vh)*.42);overflow:auto;border-top:1px solid var(--line)}
 #list li{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);cursor:pointer}
 #list li:last-child{border:0}
 .dot{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid #0003}
-.nm{flex:1;min-width:0}
+.nm{flex:1;min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -190,11 +192,11 @@ function render(){
   $('#q').placeholder=t('ph');$('#guess').textContent=t('guess');$('#help').textContent=t('help');$('#foot').textContent=t('foot');
   $('#back').title=t('settings');$('#back').setAttribute('aria-label',t('settings'));
   $('#count').textContent=t('count')(guesses.length);
-  const lg=guesses[guesses.length-1];$('#last').textContent=lg?(lg===target?nm(lg)+' ✓':borders(lg,target)?fmt(lg)+' · '+nm(lg):nm(lg)+' · '+fmt(lg)):t('empty');
+  const lg=guesses[guesses.length-1];$('#last').innerHTML=lg?`<bdi>${esc(nm(lg))}</bdi><span class="km">${lg===target?'✓':'· '+fmt(lg)}</span>`:`<bdi>${esc(t('empty'))}</bdi>`;
   $('#list').hidden=!open||!guesses.length;$('#chev').textContent=open?'▼':'▲';$('#toggle').setAttribute('aria-expanded',open);
   $('#q').disabled=$('#guess').disabled=over;$('#giveup').hidden=over;$('#next').hidden=!(over&&prefs.play==='free');$('#result').hidden=!(over&&!winShown);
   $('#list').innerHTML=[...guesses].sort((a,b)=>dist(a.p,target.p)-dist(b.p,target.p)).map(x=>{const d=dist(x.p,target.p),hit=x===target;
-    return `<li data-id="${x.i}"><span class="dot" style="background:${hit?'#1a9e4b':color(borders(x,target)?0:d)}"></span><span class="nm">${esc(nm(x))} <span class="sub">${esc(other(x))}</span></span><span>${hit?'✓':fmt(x)}</span></li>`}).join('');
+    return `<li data-id="${x.i}"><span class="dot" style="background:${hit?'#1a9e4b':color(borders(x,target)?0:d)}"></span><span class="nm">${esc(nm(x))} <span class="sub">${esc(other(x))}</span></span><span class="km">${hit?'✓':fmt(x)}</span></li>`}).join('');
   const w=$('#win');w.hidden=!(over&&winShown);
   if(over){const r=region(target),ty=t('types')[target.t]||target.t;
     w.innerHTML=`<button class="x" id="close" aria-label="×">×</button><div>${gave?t('lost'):t('won')(guesses.length)}</div><h2><bdi>${esc(target.en)}</bdi> · <bdi>${esc(target.he)}</bdi></h2>
@@ -370,6 +372,14 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2,...
 $('#zin').onclick=()=>zoom(1.5);$('#zout').onclick=()=>zoom(1/1.5);$('#zfit').onclick=fit;
 new ResizeObserver(()=>{size();draw()}).observe(cv);
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',draw);
+
+/* the on-screen keyboard covers the page instead of resizing it (iOS), so keep the game inside what's visible */
+const vv=window.visualViewport;
+function fitKeyboard(){
+  const g=$('#game');
+  if(vv.scale>1.05)return;  // pinch-zoomed page, not a keyboard
+  g.style.top=vv.offsetTop+'px';g.style.height=vv.height+'px';g.style.bottom='auto';g.style.setProperty('--gh',vv.height+'px')}
+if(vv){vv.addEventListener('resize',fitKeyboard);vv.addEventListener('scroll',fitKeyboard);fitKeyboard()}
 
 /* ---- controls ---- */
 const keep=()=>store.set('yl-prefs',prefs);
