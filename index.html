@@ -248,35 +248,43 @@ function label(boxes,text,x,y,size,always){
   cx.font=`600 ${size}px system-ui`;cx.textAlign='center';const w=cx.measureText(text).width/2+3,box=[x-w,y-size,x+w,y+4];
   if(!always&&boxes.some(o=>box[0]<o[2]&&box[2]>o[0]&&box[1]<o[3]&&box[3]>o[1]))return;
   boxes.push(box);cx.lineJoin='round';cx.lineWidth=4;cx.strokeStyle=css('--panel');cx.strokeText(text,x,y);cx.fillStyle=css('--ink');cx.fillText(text,x,y)}
-/* name sits inside the area at its roomiest spot, clear of the answer; fixed on the map so it doesn't jump when panning */
-const tagCache=new Map();
+/* the name is part of the map: its size is set in map units (bigger area, bigger name), shrunk until it fits inside the border,
+   so zooming scales the two together and it can never spill out */
+const tagCache=new Map(),TAGFONT=c=>{c.font='italic 500 100px Georgia,serif';if('letterSpacing' in c)c.letterSpacing='10px';c.textAlign='center';c.textBaseline='middle'};
 function tagSpot(rings,text){
-  const key=[prefs.set,target.id,mapLang(),W,Hh].join();if(tagCache.has(key))return tagCache.get(key);
+  const key=[prefs.set,target.i,mapLang(),W,Hh].join();if(tagCache.has(key))return tagCache.get(key);
   const sc=p=>[p[0]*KX,p[1]],R=rings.map(q=>q.map(sc)),r=R.reduce((m,q)=>q.length>m.length?q:m);
   const box=pts=>{const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
   const[x0,y0,x1,y1]=box(r),W0=x1-x0,H0=y1-y0,m=pad(),fit=Math.min((W-40)/W0,Math.max(120,Hh-topEdge()-m.b-46)/H0);
-  let lines=[text];const words=text.split(' ');
-  if(words.length>1&&cx.measureText(text).width>.6*W0*fit){let best=1e9;for(let k=1;k<words.length;k++){const l=[words.slice(0,k).join(' '),words.slice(k).join(' ')],w=Math.max(...l.map(t=>cx.measureText(t).width));if(w<best){best=w;lines=l}}}
-  const bw=Math.max(...lines.map(t=>cx.measureText(t).width))/fit,bh=lines.length*26/fit;
+  const area=Math.abs(r.reduce((n,[a,b],k)=>{const[c,d]=r[(k+1)%r.length];return n+a*d-c*b},0))/2;
   /* the answer's outline plus its own name label above it */
   const[tx,ty]=sc(target.p),g=box([[tx,ty],...target.g.flat().map(sc)]),lw=45/fit,lh=20/fit,A=[Math.min(g[0],tx-lw),g[1],Math.max(g[2],tx+lw),Math.max(g[3],ty+lh)];
-  const inside=(x,y)=>{let c=false;for(let k=0,l=r.length-1;k<r.length;l=k++){const[a,b]=r[k],[d,e]=r[l];if((b>y)!=(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c};
-  let best=null,bs=-1e9;
-  for(let i=1;i<30;i++)for(let j=1;j<30;j++){const x=x0+W0*i/30,y=y0+H0*j/30;if(!inside(x,y))continue;
-    let n=0;for(let a=-2;a<=2;a++)for(let b=-1;b<=1;b++)if(inside(x+bw*a/4,y+bh*b/2))n++;
-    const ox=Math.min(x+bw/2,A[2])-Math.max(x-bw/2,A[0]),oy=Math.min(y+bh/2,A[3])-Math.max(y-bh/2,A[1]);
-    const score=n/15*4-(ox>0&&oy>0?10+ox*oy/(bw*bh):0)-Math.hypot((x-(x0+x1)/2)/W0,(y-(y0+y1)/2)/H0);
-    if(score>bs){bs=score;best=[x/KX,y]}}
-  const out=best&&{p:best,lines};tagCache.set(key,out);return out}
+  const edges=R.flatMap(q=>q.map((p,k)=>[...p,...q[(k+1)%q.length]]));
+  const inside=(x,y)=>{let c=false;for(const[a,b,d,e]of edges)if((b>y)!=(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c;return c};
+  const crosses=(l,b,rt,t)=>edges.some(([x,y,u,v])=>{let lo=0,hi=1;
+    for(const[p,q]of[[x-u,x-l],[u-x,rt-x],[y-v,y-b],[v-y,t-y]]){if(!p){if(q<0)return false}else{const k=q/p;if(p<0)lo=Math.max(lo,k);else hi=Math.min(hi,k);if(lo>hi)return false}}
+    return true});
+  const spots=[];
+  for(let i=1;i<40;i++)for(let j=1;j<40;j++){const x=x0+W0*i/40,y=y0+H0*j/40;if(inside(x,y))spots.push([x,y,Math.hypot((x-(x0+x1)/2)/W0,(y-(y0+y1)/2)/H0)])}
+  spots.sort((a,b)=>a[2]-b[2]);
+  const words=text.split(' '),forms=[[text]];
+  for(let k=1;k<words.length;k++)forms.push([words.slice(0,k).join(' '),words.slice(k).join(' ')]);
+  cx.save();TAGFONT(cx);const widths=forms.map(f=>Math.max(...f.map(t=>cx.measureText(t).width))/100);cx.restore();
+  let out=null;
+  for(let h=.1*Math.sqrt(area),n=0;!out&&n<40;n++,h*=.92)
+    for(let f=0;!out&&f<forms.length;f++){const hw=widths[f]*h*.54,hh=forms[f].length*h*.66;
+      for(const[x,y]of spots){
+        if(x+hw>A[0]&&x-hw<A[2]&&y+hh>A[1]&&y-hh<A[3])continue;
+        if(!crosses(x-hw,y-hh,x+hw,y+hh)){out={p:[x/KX,y],h,lines:forms[f]};break}}}
+  tagCache.set(key,out);return out}
 function areaTag(boxes){
   const rings=areaRings();if(!rings.length)return;
-  cx.save();cx.font='italic 500 21px Georgia,serif';if('letterSpacing' in cx)cx.letterSpacing='2px';cx.textAlign='center';cx.textBaseline='middle';
-  const spot=tagSpot(rings,D.reg[target.r][mapLang()==='he'?1:0]);
-  if(spot){let[a,b]=px(spot.p);const{lines}=spot,w=Math.max(...lines.map(t=>cx.measureText(t).width));
-    if(a>0&&a<W)a=Math.max(w/2+4,Math.min(W-w/2-4,a));
-    cx.globalAlpha=.7;cx.fillStyle=css('--acc');lines.forEach((t,i)=>cx.fillText(t,a,b+(i-(lines.length-1)/2)*26));
-    boxes.push([a-w/2,b-13*lines.length,a+w/2,b+13*lines.length])}
-  cx.restore()}
+  const spot=tagSpot(rings,D.reg[target.r][mapLang()==='he'?1:0]);if(!spot)return;
+  const{p,h,lines}=spot,[a,b]=px(p),k=h*view.s/100;
+  cx.save();cx.translate(a,b);cx.scale(k,k);TAGFONT(cx);cx.globalAlpha=.7;cx.fillStyle=css('--acc');
+  const w=Math.max(...lines.map(t=>cx.measureText(t).width));
+  lines.forEach((t,i)=>cx.fillText(t,0,(i-(lines.length-1)/2)*120));cx.restore();
+  boxes.push([a-w*k/2,b-60*k*lines.length,a+w*k/2,b+60*k*lines.length])}
 /* show the whole area once the answer is out */
 function showArea(){
   const pts=[...areaRings().flat(),target.p];if(!W||!pts.length)return;
